@@ -10,14 +10,15 @@ import {
   type AutoArticleSettings,
 } from "@/lib/auto-article"
 
-async function checkAdmin() {
+async function checkSuperAdmin() {
   const session = await getServerSession(authOptions)
   const superAdminEmail = process.env.SUPER_ADMIN_EMAIL
-  const isSuperAdmin = session?.user?.email === superAdminEmail
-  const isAdmin = session?.user?.role === "admin" || isSuperAdmin
+  const isSuperAdmin =
+    Boolean(superAdminEmail) &&
+    session?.user?.email?.toLowerCase() === superAdminEmail.toLowerCase()
 
-  if (!isAdmin) {
-    throw new Error("Unauthorized")
+  if (!isSuperAdmin) {
+    throw new Error("僅限最高管理者 (Super Admin) 操作")
   }
 }
 
@@ -27,7 +28,7 @@ export async function getAutoArticleSettingsAction(): Promise<{
   error?: string
 }> {
   try {
-    await checkAdmin()
+    await checkSuperAdmin()
     const data = await readAutoArticleSettings()
     return { success: true, data }
   } catch (error: any) {
@@ -41,7 +42,7 @@ export async function saveAutoArticleSettingsAction(input: {
   theme: "love" | "fill-empty" | "balanced"
 }): Promise<{ success: boolean; error?: string }> {
   try {
-    await checkAdmin()
+    await checkSuperAdmin()
     await writeAutoArticleSettings(input)
     revalidatePath("/admin/posts")
     return { success: true }
@@ -63,7 +64,7 @@ export async function runAutoArticleNowAction(): Promise<{
   error?: string
 }> {
   try {
-    await checkAdmin()
+    await checkSuperAdmin()
     const result = await generateAndPublishAutoArticle({
       force: true,
       source: "manual",
