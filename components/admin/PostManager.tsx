@@ -18,8 +18,10 @@ import {
   Loader2,
   Filter,
   ChevronDown,
+  Sparkles,
 } from "lucide-react";
 import CategoryManager from "./CategoryManager";
+import AutoArticleManager from "./AutoArticleManager";
 
 interface PostManagerProps {
   initialPosts: any[];
@@ -27,7 +29,7 @@ interface PostManagerProps {
 }
 
 export default function PostManager({ initialPosts, allCategories = [] }: PostManagerProps) {
-  const [activeTab, setActiveTab] = useState<"posts" | "categories">("posts");
+  const [activeTab, setActiveTab] = useState<"posts" | "categories" | "auto">("posts");
   const [updatingId, setUpdatingId] = useState<string | null>(null);
   const [selectedCategory, setSelectedCategory] = useState<string>("all");
   const [selectedTag, setSelectedTag] = useState<string>("all");
@@ -127,6 +129,17 @@ export default function PostManager({ initialPosts, allCategories = [] }: PostMa
         >
           <FolderOpen className="w-4 h-4" />
           分類管理
+        </button>
+        <button
+          onClick={() => setActiveTab("auto")}
+          className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-bold transition-all ${
+            activeTab === "auto"
+              ? "bg-slate-800 text-blue-400 shadow-sm"
+              : "text-slate-500 hover:text-slate-300"
+          }`}
+        >
+          <Sparkles className="w-4 h-4" />
+          自動發文排程
         </button>
       </div>
 
@@ -393,9 +406,13 @@ export default function PostManager({ initialPosts, allCategories = [] }: PostMa
             </div>
           </div>
         </div>
-      ) : (
+      ) : activeTab === "categories" ? (
         <div className="animate-in slide-in-from-right-4 duration-500">
           <CategoryManager />
+        </div>
+      ) : (
+        <div className="animate-in slide-in-from-right-4 duration-500">
+          <AutoArticleManager />
         </div>
       )}
     </div>

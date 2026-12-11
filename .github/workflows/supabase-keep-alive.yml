@@ -2,36 +2,44 @@ name: Supabase & Service Keep Alive
 
 on:
   schedule:
-    # 每 3 天午夜 (00:00 UTC) 自動觸發一次，重置 Supabase 7 天閒置計時
-    - cron: '0 0 */3 * *'
+    # 每 2 天午夜 (00:00 UTC) 自動執行一次真實資料庫查詢，確保重置 Supabase 7 天閒置計時
+    - cron: '0 0 */2 * *'
   workflow_dispatch: # 支援在 GitHub Actions 後台手動按「Run workflow」測試
 
 jobs:
   keep-alive:
     runs-on: ubuntu-latest
     steps:
-      - name: Ping Supabase Project
+      - name: Query Supabase PostgreSQL (Keep Alive)
         env:
           SUPABASE_PROJECT_REF: "jiorbrohmdoiuteqeifc"
           SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
         run: |
-          echo "🚀 發送保活請求至 Supabase (Project: $SUPABASE_PROJECT_REF)..."
-          
-          if [ -n "$SUPABASE_ANON_KEY" ]; then
-            HTTP_CODE=$(curl -s -o /dev/null -w "%{http_code}" \
-              -H "apikey: $SUPABASE_ANON_KEY" \
-              -H "Authorization: Bearer $SUPABASE_ANON_KEY" \
-              "https://${SUPABASE_PROJECT_REF}.supabase.co/rest/v1/")
-          else
-            HTTP_CODE=$(curl -s -o /dev/null -w "%{http_code}" \
-              "https://${SUPABASE_PROJECT_REF}.supabase.co/rest/v1/")
+          if [ -z "$SUPABASE_ANON_KEY" ]; then
+            echo "❌ 錯誤：未設定 GitHub Secret 'SUPABASE_ANON_KEY'！"
+            echo "沒有 apikey 的請求會在 Gateway 被回傳 401，不會觸及 PostgreSQL，無法防止 Supabase 休眠。"
+            echo "請至 GitHub Repo Settings -> Secrets and variables -> Actions 新增 SUPABASE_ANON_KEY。"
+            exit 1
           fi
 
-          echo "Supabase 回應狀態碼: $HTTP_CODE"
+          echo "🚀 執行真實 PostgreSQL 查詢至 Supabase (Project: $SUPABASE_PROJECT_REF)..."
 
-          # 只要 Supabase 收到請求並回應 (200, 401, 404 等非 500/503 暫停)，即表示存取成功並重置閒置計時器
-          if [ "$HTTP_CODE" -ge 200 ] && [ "$HTTP_CODE" -lt 500 ]; then
-            echo "✅ Supabase 保活成功！已重置 7 天閒置計時，專案不會被自動休眠。"
+          # 實際查詢公開資料表 Category（觸發 PostgREST -> PostgreSQL SELECT 查詢，才能真正重置 7 天閒置計時）
+          RESPONSE=$(curl -sS --max-time 20 -w "\n%{http_code}" \
+            -H "apikey: $SUPABASE_ANON_KEY" \
+            -H "Authorization: Bearer $SUPABASE_ANON_KEY" \
+            "https://${SUPABASE_PROJECT_REF}.supabase.co/rest/v1/Category?select=id&limit=1")
+
+          HTTP_CODE=$(echo "$RESPONSE" | tail -n1)
+          BODY=$(echo "$RESPONSE" | sed '$d')
+
+          echo "Supabase 回應狀態碼: $HTTP_CODE"
+          echo "回應內容: $BODY"
+
+          # 只有 2xx (200 OK) 代表真正通過認證並完成 PostgreSQL 查詢
+          if [ "$HTTP_CODE" -ge 200 ] && [ "$HTTP_CODE" -lt 300 ]; then
+            echo "✅ Supabase 資料庫查詢成功 (HTTP $HTTP_CODE)！已真正重置 7 天閒置計時。"
           else
-            echo "⚠️ 收到非預期狀態碼 ($HTTP_CODE)，請檢查 Supabase 專案是否已被暫停需先手動 Restore。"
+            echo "❌ 保活失敗 (HTTP $HTTP_CODE)！請確認 SUPABASE_ANON_KEY 是否正確，或專案是否已被暫停需先 Restore。"
+            exit 1
           fi

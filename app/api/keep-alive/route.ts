@@ -46,14 +46,18 @@ export async function GET() {
         headers["Authorization"] = `Bearer ${supabaseAnonKey}`
       }
 
-      const res = await fetch(`${supabaseUrl}/rest/v1/`, {
+      const targetUrl = supabaseAnonKey
+        ? `${supabaseUrl}/rest/v1/Category?select=id&limit=1`
+        : `${supabaseUrl}/rest/v1/`
+
+      const res = await fetch(targetUrl, {
         method: "GET",
         headers,
         cache: "no-store",
       })
 
       results.checks.supabase = {
-        status: res.status < 500 ? "active" : "unreachable",
+        status: res.ok ? "active" : "warning",
         httpStatus: res.status,
       }
     } catch (err: any) {
